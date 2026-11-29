@@ -7,8 +7,9 @@ distribution through the Home Assistant Marketplace.
 
 This project is at an early development stage. The integration lets users
 configure read-only site, inverter, and battery sensor mappings and publishes
-mirror sensors. It does not calculate dispatch or issue control commands. Live
-control is not implemented or authorized.
+mirror sensors. An offline site planner coordinates configured batteries and
+generates candidate schedules from explicit forecasts. It does not send control
+commands. Live control is not implemented or authorized.
 
 The intended initial compatibility target is Home Assistant Core 2026.11.2.
 CI currently runs the full integration test suite against 2026.10.4, the Core
@@ -23,8 +24,39 @@ The custom integration is in `custom_components/homeassistant_ems`. Its
 configuration flow records a unique site name. In the entry's **Configure**
 options, map grid power, PV power, load power, electricity price, named
 inverters' AC power, and zero or more named batteries per inverter with optional
-SoC and power sensors. Existing inverters' battery mappings can be managed
-without replacing the inverter entry.
+SoC and power sensors. Optional operating parameters include aggregate site
+import/export limits, per-inverter AC power limits, and per-battery usable
+capacity, SoC bounds, charge/discharge power limits, and separate one-way
+efficiencies. These values have no defaults and should only be entered from
+verified equipment or site documentation. Existing battery parameters can be
+edited without replacing their mappings or IDs.
+Configure an hourly Home Assistant weather entity and a combined Solcast
+forecast sensor in **Configure forecast sources** before using the planner
+service.
+
+The offline simulator accepts contiguous, timezone-aware intervals with signed
+AC-side power in W: positive means discharge and negative means charge. It uses
+elapsed duration and configured one-way efficiencies to calculate SoC, then
+reports limit breaches without clamping results.
+
+The offline site planner uses SciPy's MILP solver. It minimizes modeled
+Nordpool spot-price cost first, then maximizes PV self-consumption among
+cost-equivalent schedules. It coordinates configured batteries, site
+import/export limits, and inverter absolute AC limits. The lower-level planner
+accepts caller-provided load and per-inverter PV power forecasts aligned to
+each price interval. The `homeassistant_ems.plan_schedule` service builds those
+forecasts on demand from up to 365 days of Recorder history, the selected
+weather entity's hourly forecast, and the combined Solcast sensor. It holds
+30-minute Solcast power estimates across shorter price intervals, preserving
+estimated energy. The service refuses to plan when the weather-aware load model
+does not beat the month/hour baseline on a 14-day holdout. It returns the
+simulation-only schedule as a service response; it does not create persistent
+forecast entities or write to devices.
+
+Planning requires every battery to have a numeric SoC reading with a verified
+`%` unit and documented capacity, SoC bounds, power limits, and efficiencies.
+Missing reserve SoC uses configured minimum SoC as the planning floor. The
+import/export price is a spot-price proxy, not a full tariff model.
 
 Mapped sensors mirror numeric source values and units without conversion,
 include the source entity and last-updated timestamp as attributes, and become
@@ -55,6 +87,7 @@ The diagnostics download includes numeric readings and price intervals for
 troubleshooting. It omits the site, inverter, and battery names and IDs, as well
 as source entity IDs.
 
-The tests use `pytest-homeassistant-custom-component`. CI installs its matching
-Home Assistant 2026.10.4 runtime; that runtime is not installed in this local
-workspace.
+The tests use `pytest-homeassistant-custom-component` and `scipy==1.18.1`. CI
+runs the full suite on Linux with Python 3.14 and Home Assistant 2026.10.4. On
+Windows, the test plugin cannot load because Home Assistant imports the
+Unix-only `fcntl` module; run the full suite in Linux CI or a Linux container.

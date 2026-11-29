@@ -18,10 +18,24 @@
           "title": "Configure EMS site",
           "menu_options": {
             "site_mapping": "Map site measurements",
+            "site_limits": "Configure site grid limits",
+            "forecast_settings": "Configure forecast sources",
             "add_inverter": "Add an inverter",
-            "manage_inverter": "Manage an inverter's batteries",
+            "manage_inverter": "Manage an inverter's settings and batteries",
             "remove_inverter": "Remove an inverter",
-            "finish": "Save mappings"
+            "finish": "Save configuration"
+          }
+        },
+        "site_limits": {
+          "title": "Configure site grid limits",
+          "description": "Set optional aggregate grid import and export limits. Leave unknown values blank.",
+          "data": {
+            "grid_import_limit_w": "Maximum grid import (W)",
+            "grid_export_limit_w": "Maximum grid export (W)"
+          },
+          "data_description": {
+            "grid_import_limit_w": "Optional site-level import limit in watts.",
+            "grid_export_limit_w": "Optional site-level export limit in watts."
           }
         },
         "site_mapping": {
@@ -34,16 +48,32 @@
             "electricity_price": "Electricity price"
           }
         },
+        "forecast_settings": {
+          "title": "Configure forecast sources",
+          "description": "Select the hourly weather entity and combined Solcast sensor. Both are required to run the on-demand planner.",
+          "data": {
+            "weather_entity_id": "Weather entity",
+            "solcast_entity_id": "Combined Solcast forecast"
+          },
+          "data_description": {
+            "weather_entity_id": "Used for recorded historical weather and future hourly forecasts.",
+            "solcast_entity_id": "Select the combined Solcast forecast sensor for the configured inverter."
+          }
+        },
         "add_inverter": {
           "title": "Add an inverter",
-          "description": "Name the inverter and select its AC power sensor.",
+          "description": "Name the inverter, select its AC power sensor, and optionally enter its documented AC power limit.",
           "data": {
             "name": "Inverter name",
-            "ac_power_entity_id": "AC power entity"
+            "ac_power_entity_id": "AC power entity",
+            "max_ac_power_w": "Maximum AC power (W)"
+          },
+          "data_description": {
+            "max_ac_power_w": "Optional documented maximum AC power in watts."
           }
         },
         "manage_inverter": {
-          "title": "Manage inverter batteries",
+          "title": "Manage inverter settings and batteries",
           "data": {
             "id": "Inverter"
           }
@@ -52,17 +82,77 @@
           "title": "Configure inverter batteries",
           "menu_options": {
             "add_battery": "Add a battery",
+            "edit_battery": "Edit battery parameters",
+            "configure_inverter_limit": "Configure inverter AC limit",
             "remove_battery": "Remove a battery",
             "finish_inverter": "Finish this inverter"
           }
         },
+        "configure_inverter_limit": {
+          "title": "Configure inverter AC limit",
+          "description": "Set the optional documented maximum AC power in watts. Leave blank when unknown.",
+          "data": {
+            "max_ac_power_w": "Maximum AC power (W)"
+          },
+          "data_description": {
+            "max_ac_power_w": "Optional documented maximum AC power in watts."
+          }
+        },
         "add_battery": {
           "title": "Add a battery",
-          "description": "A battery may have a state-of-charge sensor, a power sensor, or both.",
+          "description": "A battery may have a state-of-charge sensor, a power sensor, or both. Enter operating parameters only when they are documented.",
           "data": {
             "name": "Battery name",
             "soc_entity_id": "State-of-charge entity",
-            "power_entity_id": "Battery power entity"
+            "power_entity_id": "Battery power entity",
+            "capacity_kwh": "Usable capacity (kWh)",
+            "min_soc_percent": "Minimum SoC (%)",
+            "reserve_soc_percent": "Reserve SoC (%)",
+            "max_soc_percent": "Maximum SoC (%)",
+            "max_charge_power_w": "Maximum charge power (W)",
+            "max_discharge_power_w": "Maximum discharge power (W)",
+            "charge_efficiency_percent": "Charge efficiency (%)",
+            "discharge_efficiency_percent": "Discharge efficiency (%)"
+          },
+          "data_description": {
+            "capacity_kwh": "Optional documented usable energy capacity in kilowatt-hours.",
+            "min_soc_percent": "Optional hard lower SoC bound. When present, it cannot exceed reserve or maximum SoC.",
+            "reserve_soc_percent": "Optional normal planning floor. The optimizer must not routinely plan below this value; it must be between minimum and maximum SoC when those are configured.",
+            "max_soc_percent": "Optional upper SoC bound.",
+            "max_charge_power_w": "Optional documented maximum charging power in watts.",
+            "max_discharge_power_w": "Optional documented maximum discharging power in watts.",
+            "charge_efficiency_percent": "Optional documented one-way charge efficiency as a percentage.",
+            "discharge_efficiency_percent": "Optional documented one-way discharge efficiency as a percentage."
+          }
+        },
+        "edit_battery": {
+          "title": "Edit battery parameters",
+          "data": {
+            "id": "Battery"
+          }
+        },
+        "battery_parameters": {
+          "title": "Configure battery parameters",
+          "description": "Leave undocumented values blank. Minimum SoC is the hard lower bound; reserve SoC is the normal planning floor.",
+          "data": {
+            "capacity_kwh": "Usable capacity (kWh)",
+            "min_soc_percent": "Minimum SoC (%)",
+            "reserve_soc_percent": "Reserve SoC (%)",
+            "max_soc_percent": "Maximum SoC (%)",
+            "max_charge_power_w": "Maximum charge power (W)",
+            "max_discharge_power_w": "Maximum discharge power (W)",
+            "charge_efficiency_percent": "Charge efficiency (%)",
+            "discharge_efficiency_percent": "Discharge efficiency (%)"
+          },
+          "data_description": {
+            "capacity_kwh": "Optional documented usable energy capacity in kilowatt-hours.",
+            "min_soc_percent": "Optional hard lower SoC bound. When present, it cannot exceed reserve or maximum SoC.",
+            "reserve_soc_percent": "Optional normal planning floor. The optimizer must not routinely plan below this value; it must be between minimum and maximum SoC when those are configured.",
+            "max_soc_percent": "Optional upper SoC bound.",
+            "max_charge_power_w": "Optional documented maximum charging power in watts.",
+            "max_discharge_power_w": "Optional documented maximum discharging power in watts.",
+            "charge_efficiency_percent": "Optional documented one-way charge efficiency as a percentage.",
+            "discharge_efficiency_percent": "Optional documented one-way discharge efficiency as a percentage."
           }
         },
         "remove_battery": {
@@ -82,7 +172,9 @@
         "invalid_name": "Enter a non-empty name.",
         "duplicate_inverter": "An inverter with this name is already configured.",
         "duplicate_battery": "A battery with this name is already configured for this inverter.",
-        "battery_measurement_required": "Select at least one battery measurement."
+        "battery_measurement_required": "Select at least one battery measurement.",
+        "invalid_limit": "Enter a finite, nonnegative limit.",
+        "invalid_battery_parameters": "Enter valid parameters. Capacity must be positive, efficiency must be above 0 and at most 100%, and SoC values must satisfy minimum <= reserve <= maximum where configured."
       }
     },
     "error": {

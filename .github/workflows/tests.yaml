@@ -23,7 +23,7 @@ jobs:
 
       - name: Install Home Assistant and test dependencies
         run: |
-          python -m pip install "pytest-homeassistant-custom-component==0.13.375"
+          python -m pip install "pytest-homeassistant-custom-component==0.13.375" "scipy==1.18.1"
 
       - name: Run tests
         run: |

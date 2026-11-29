@@ -1,0 +1,10 @@
+plan_schedule:
+  name: Plan site schedule
+  description: Generate forecasts and return a simulation-only site schedule.
+  fields:
+    site_name:
+      name: Site name
+      description: Exact name of the configured EMS site.
+      required: true
+      selector:
+        text:

@@ -11,17 +11,29 @@ from typing import Any, Protocol
 from .const import (
     BATTERY_POWER_DISCHARGE_POSITIVE,
     CONF_BATTERIES,
+    CONF_BATTERY_CAPACITY_KWH,
+    CONF_BATTERY_CHARGE_EFFICIENCY_PERCENT,
+    CONF_BATTERY_DISCHARGE_EFFICIENCY_PERCENT,
     CONF_BATTERY_ID,
+    CONF_BATTERY_MAX_CHARGE_POWER_W,
+    CONF_BATTERY_MAX_DISCHARGE_POWER_W,
+    CONF_BATTERY_MAX_SOC_PERCENT,
+    CONF_BATTERY_MIN_SOC_PERCENT,
     CONF_BATTERY_NAME,
     CONF_BATTERY_POWER_ENTITY,
     CONF_BATTERY_POWER_SIGN,
+    CONF_BATTERY_RESERVE_SOC_PERCENT,
     CONF_BATTERY_SOC_ENTITY,
+    CONF_GRID_EXPORT_LIMIT_W,
+    CONF_GRID_IMPORT_LIMIT_W,
     CONF_GRID_POWER_SIGN,
     CONF_INVERTER_ID,
+    CONF_INVERTER_MAX_AC_POWER_W,
     CONF_INVERTER_NAME,
     CONF_INVERTER_POWER_ENTITY,
     CONF_INVERTERS,
     CONF_SITE_ENTITIES,
+    CONF_SITE_LIMITS,
     GRID_POWER_EXPORT_POSITIVE,
     KEY_ELECTRICITY_PRICE,
     KEY_GRID_POWER,
@@ -66,31 +78,56 @@ class SourceMeasurement:
 
 
 @dataclass(frozen=True)
+class BatteryParameters:
+    """Optional, explicitly unit-labeled configured battery parameters."""
+
+    capacity_kwh: float | None
+    min_soc_percent: float | None
+    reserve_soc_percent: float | None
+    max_soc_percent: float | None
+    max_charge_power_w: float | None
+    max_discharge_power_w: float | None
+    charge_efficiency_percent: float | None
+    discharge_efficiency_percent: float | None
+
+
+@dataclass(frozen=True)
 class BatteryData:
-    """Configured measurements for one battery."""
+    """Configured measurements and operating parameters for one battery."""
 
     identifier: str
     name: str
     state_of_charge: SourceMeasurement | None
     power: SourceMeasurement | None
+    parameters: BatteryParameters
+
+
+@dataclass(frozen=True)
+class SiteLimits:
+    """Optional aggregate site-level grid limits."""
+
+    grid_import_limit_w: float | None
+    grid_export_limit_w: float | None
 
 
 @dataclass(frozen=True)
 class InverterData:
-    """Configured measurements for one inverter and its associated batteries."""
+    """Configured measurements and limit for one inverter and its batteries."""
 
     identifier: str
     name: str
     ac_power: SourceMeasurement
+    max_ac_power_w: float | None
     batteries: tuple[BatteryData, ...]
 
 
 @dataclass(frozen=True)
 class SiteData:
-    """Latest mapped site readings and explicitly bounded price intervals."""
+    """Latest site readings, configured limits, and bounded price intervals."""
 
     site_name: str
     measurements: Mapping[str, SourceMeasurement]
+    limits: SiteLimits
     inverters: tuple[InverterData, ...]
     price_today: tuple[PriceInterval, ...]
     price_tomorrow: tuple[PriceInterval, ...]
@@ -147,6 +184,40 @@ def _unit_error(unit: str | None, expected_units: tuple[str, ...]) -> str | None
     if unit not in expected_units:
         return f"Expected {expected}; received {unit!r}"
     return None
+
+
+def _configured_number(options: Mapping[str, Any], key: str) -> float | None:
+    """Return a configured finite numeric value without inventing a default."""
+    value = options.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{key} must be a finite number")
+    if not isfinite(value):
+        raise ValueError(f"{key} must be a finite number")
+    return float(value)
+
+
+def _battery_parameters(options: Mapping[str, Any]) -> BatteryParameters:
+    """Build the optional battery parameter value object."""
+    return BatteryParameters(
+        capacity_kwh=_configured_number(options, CONF_BATTERY_CAPACITY_KWH),
+        min_soc_percent=_configured_number(options, CONF_BATTERY_MIN_SOC_PERCENT),
+        reserve_soc_percent=_configured_number(
+            options, CONF_BATTERY_RESERVE_SOC_PERCENT
+        ),
+        max_soc_percent=_configured_number(options, CONF_BATTERY_MAX_SOC_PERCENT),
+        max_charge_power_w=_configured_number(options, CONF_BATTERY_MAX_CHARGE_POWER_W),
+        max_discharge_power_w=_configured_number(
+            options, CONF_BATTERY_MAX_DISCHARGE_POWER_W
+        ),
+        charge_efficiency_percent=_configured_number(
+            options, CONF_BATTERY_CHARGE_EFFICIENCY_PERCENT
+        ),
+        discharge_efficiency_percent=_configured_number(
+            options, CONF_BATTERY_DISCHARGE_EFFICIENCY_PERCENT
+        ),
+    )
 
 
 def _configured_source_ids(options: Mapping[str, Any]) -> tuple[str, ...]:
@@ -212,6 +283,7 @@ def build_site_data(
     battery_sign = options.get(
         CONF_BATTERY_POWER_SIGN, BATTERY_POWER_DISCHARGE_POSITIVE
     )
+    site_limits = options.get(CONF_SITE_LIMITS) or {}
     for inverter in options.get(CONF_INVERTERS, []):
         inverter_power_id = inverter[CONF_INVERTER_POWER_ENTITY]
         batteries: list[BatteryData] = []
@@ -241,6 +313,7 @@ def build_site_data(
                         if power_entity_id
                         else None
                     ),
+                    parameters=_battery_parameters(battery),
                 )
             )
         inverters.append(
@@ -252,6 +325,9 @@ def build_site_data(
                     states.get(inverter_power_id),
                     expected_units=_POWER_UNITS,
                 ),
+                max_ac_power_w=_configured_number(
+                    inverter, CONF_INVERTER_MAX_AC_POWER_W
+                ),
                 batteries=tuple(batteries),
             )
         )
@@ -259,6 +335,14 @@ def build_site_data(
     return SiteData(
         site_name=site_name,
         measurements=MappingProxyType(measurements),
+        limits=SiteLimits(
+            grid_import_limit_w=_configured_number(
+                site_limits, CONF_GRID_IMPORT_LIMIT_W
+            ),
+            grid_export_limit_w=_configured_number(
+                site_limits, CONF_GRID_EXPORT_LIMIT_W
+            ),
+        ),
         inverters=tuple(inverters),
         price_today=price_today,
         price_tomorrow=price_tomorrow,

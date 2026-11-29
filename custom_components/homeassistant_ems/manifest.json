@@ -7,5 +7,6 @@
   "integration_type": "hub",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/Hilmon81/HomeAssistantEMS/issues",
+  "requirements": ["scipy==1.18.1"],
   "version": "0.1.0"
 }

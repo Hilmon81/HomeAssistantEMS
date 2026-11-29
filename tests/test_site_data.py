@@ -21,6 +21,9 @@ for _name, _path in (
 
 _site_data = importlib.import_module("custom_components.homeassistant_ems.site_data")
 SiteDataStore = _site_data.SiteDataStore
+_operating_parameters = importlib.import_module(
+    "custom_components.homeassistant_ems.operating_parameters"
+)
 
 
 def _state(
@@ -48,17 +51,30 @@ class SiteDataTests(unittest.TestCase):
                 "electricity_price": "sensor.price",
             },
             "grid_power_sign": "export_positive",
+            "site_limits": {
+                "grid_import_limit_w": 12000,
+                "grid_export_limit_w": 8000,
+            },
             "inverters": [
                 {
                     "id": "inv-1",
                     "name": "Inverter A",
                     "ac_power_entity_id": "sensor.inverter",
+                    "max_ac_power_w": 10000,
                     "batteries": [
                         {
                             "id": "bat-1",
                             "name": "Battery A",
                             "soc_entity_id": "sensor.soc",
                             "power_entity_id": "sensor.battery_power",
+                            "capacity_kwh": 10.2,
+                            "min_soc_percent": 10,
+                            "reserve_soc_percent": 20,
+                            "max_soc_percent": 90,
+                            "max_charge_power_w": 4000,
+                            "max_discharge_power_w": 5000,
+                            "charge_efficiency_percent": 96,
+                            "discharge_efficiency_percent": 95,
                         }
                     ],
                 }
@@ -100,10 +116,21 @@ class SiteDataTests(unittest.TestCase):
         self.assertIsNone(snapshot.measurements["pv_power"].unit_error)
         self.assertEqual(snapshot.measurements["load_power"].value, 850)
         self.assertIsNone(snapshot.measurements["load_power"].unit_error)
+        self.assertEqual(snapshot.limits.grid_import_limit_w, 12000)
+        self.assertEqual(snapshot.limits.grid_export_limit_w, 8000)
         self.assertEqual(snapshot.inverters[0].ac_power.value, 0.85)
         self.assertEqual(snapshot.inverters[0].ac_power.unit, "kW")
         self.assertIsNone(snapshot.inverters[0].ac_power.unit_error)
+        self.assertEqual(snapshot.inverters[0].max_ac_power_w, 10000)
         battery = snapshot.inverters[0].batteries[0]
+        self.assertEqual(battery.parameters.capacity_kwh, 10.2)
+        self.assertEqual(battery.parameters.min_soc_percent, 10)
+        self.assertEqual(battery.parameters.reserve_soc_percent, 20)
+        self.assertEqual(battery.parameters.max_soc_percent, 90)
+        self.assertEqual(battery.parameters.max_charge_power_w, 4000)
+        self.assertEqual(battery.parameters.max_discharge_power_w, 5000)
+        self.assertEqual(battery.parameters.charge_efficiency_percent, 96)
+        self.assertEqual(battery.parameters.discharge_efficiency_percent, 95)
         self.assertEqual(battery.state_of_charge.value, 72)
         self.assertIsNone(battery.state_of_charge.unit_error)
         self.assertEqual(battery.power.value, -100)
@@ -229,6 +256,79 @@ class SiteDataTests(unittest.TestCase):
         self.assertEqual(snapshot.measurements["electricity_price"].value, 0.31)
         self.assertEqual(snapshot.price_today, ())
         self.assertIn("raw_today", snapshot.price_series_errors)
+
+    def test_operating_parameters_remain_unset_when_not_configured(self) -> None:
+        """Missing limits and battery parameters do not acquire guessed defaults."""
+        store = SiteDataStore(
+            "North house",
+            {
+                "inverters": [
+                    {
+                        "id": "inv-1",
+                        "name": "Inverter A",
+                        "ac_power_entity_id": "sensor.inverter",
+                        "batteries": [{"id": "bat-1", "name": "Battery A"}],
+                    }
+                ]
+            },
+        )
+
+        snapshot = store.snapshot
+        battery = snapshot.inverters[0].batteries[0]
+        self.assertIsNone(snapshot.limits.grid_import_limit_w)
+        self.assertIsNone(snapshot.limits.grid_export_limit_w)
+        self.assertIsNone(snapshot.inverters[0].max_ac_power_w)
+        self.assertIsNone(battery.parameters.capacity_kwh)
+        self.assertIsNone(battery.parameters.reserve_soc_percent)
+        self.assertIsNone(battery.parameters.charge_efficiency_percent)
+
+
+class OperatingParameterValidationTests(unittest.TestCase):
+    """Verify optional values and battery parameter constraints."""
+
+    def test_optional_numbers_accept_finite_values_and_unset_fields(self) -> None:
+        values = _operating_parameters.parse_optional_numbers(
+            {"limit": 12000, "unset": None}, ("limit", "unset", "missing")
+        )
+
+        self.assertEqual(values, {"limit": 12000.0, "unset": None, "missing": None})
+        assert values is not None
+        self.assertTrue(_operating_parameters.nonnegative_values(values))
+
+    def test_optional_numbers_reject_non_numeric_and_non_finite_values(self) -> None:
+        for value in (True, "12000", float("inf"), float("nan")):
+            with self.subTest(value=value):
+                self.assertIsNone(
+                    _operating_parameters.parse_optional_numbers(
+                        {"limit": value}, ("limit",)
+                    )
+                )
+
+    def test_battery_parameters_enforce_soc_order_and_physical_bounds(self) -> None:
+        valid = {
+            "capacity_kwh": 10,
+            "min_soc_percent": 10,
+            "reserve_soc_percent": 20,
+            "max_soc_percent": 90,
+            "max_charge_power_w": 4000,
+            "max_discharge_power_w": 5000,
+            "charge_efficiency_percent": 95,
+            "discharge_efficiency_percent": 94,
+        }
+        self.assertTrue(_operating_parameters.valid_battery_parameters(valid))
+
+        invalid_values = (
+            {**valid, "capacity_kwh": 0},
+            {**valid, "min_soc_percent": 30},
+            {**valid, "reserve_soc_percent": 95},
+            {**valid, "max_soc_percent": 15},
+            {**valid, "max_charge_power_w": -1},
+            {**valid, "charge_efficiency_percent": 0},
+            {**valid, "discharge_efficiency_percent": 101},
+        )
+        for values in invalid_values:
+            with self.subTest(values=values):
+                self.assertFalse(_operating_parameters.valid_battery_parameters(values))
 
 
 if __name__ == "__main__":
